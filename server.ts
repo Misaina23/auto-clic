@@ -13,7 +13,7 @@ import type {
   NotificationItem,
   UserProfile,
   UserRole,
-} from './configuration/backend/web/types.ts';
+} from './backend/web/types.ts';
 
 dotenv.config();
 
@@ -1345,8 +1345,8 @@ async function startServer() {
       }
     };
 
-    walkDir(path.resolve(process.cwd(), 'configuration', 'mobile'), 'configuration/mobile');
-    walkDir(path.resolve(process.cwd(), 'configuration', 'backend'), 'configuration/backend');
+    walkDir(path.resolve(process.cwd(), 'mobile'), 'mobile');
+    walkDir(path.resolve(process.cwd(), 'backend'), 'backend');
 
     const localParts: Buffer[] = [];
     const centralParts: Buffer[] = [];
@@ -1408,7 +1408,7 @@ async function startServer() {
 
     const archive = Buffer.concat([...localParts, centralDir, eocd]);
     res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Disposition', 'attachment; filename="misaina-auto-like-configuration.zip"');
+    res.setHeader('Content-Disposition', 'attachment; filename="misaina-auto-like-source.zip"');
     res.send(archive);
   });
 

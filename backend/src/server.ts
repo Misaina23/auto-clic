@@ -345,7 +345,7 @@ app.get('/verify-email', (req, res) => {
   res.send(renderVerifyEmailHtml(isValidShape));
 });
 
-// Static public assets directory inside configuration/backend/public
+// Static public assets directory inside backend/public
 const publicDir = path.resolve(process.cwd(), 'public');
 if (fs.existsSync(publicDir)) {
   app.use('/public', express.static(publicDir));

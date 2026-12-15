@@ -8,7 +8,7 @@ export interface BlueprintFile {
 
 export const MOBILE_BLUEPRINT_FILES: BlueprintFile[] = [
   {
-    path: 'configuration/mobile/eas.json',
+    path: 'mobile/eas.json',
     category: 'mobile',
     language: 'json',
     summary: 'Configuration EAS Build pour générer directement un fichier Android .apk installable',
@@ -26,7 +26,7 @@ export const MOBILE_BLUEPRINT_FILES: BlueprintFile[] = [
 }`,
   },
   {
-    path: 'configuration/mobile/app.json',
+    path: 'mobile/app.json',
     category: 'mobile',
     language: 'json',
     summary: 'Manifeste Android Expo MISAINA Auto Like (com.misaina.autolike, overlay et notifications)',
@@ -49,7 +49,7 @@ export const MOBILE_BLUEPRINT_FILES: BlueprintFile[] = [
 }`,
   },
   {
-    path: 'configuration/mobile/app/_layout.tsx',
+    path: 'mobile/app/_layout.tsx',
     category: 'mobile',
     language: 'tsx',
     summary: 'Redirection automatique Admin / Utilisateur après connexion via le seul écran Login',
@@ -62,7 +62,7 @@ if (inAuthGroup) {
 }`,
   },
   {
-    path: 'configuration/mobile/app/(auth)/login.tsx',
+    path: 'mobile/app/(auth)/login.tsx',
     category: 'mobile',
     language: 'tsx',
     summary: 'Écran unique Connexion (NativeWind) orientant automatiquement ADMIN vers son espace',
@@ -72,7 +72,7 @@ if (inAuthGroup) {
 // - Si en attente -> redirection /(auth)/pending`,
   },
   {
-    path: 'configuration/mobile/android/AfreeAccessibilityService.kt',
+    path: 'mobile/android/AfreeAccessibilityService.kt',
     category: 'mobile',
     language: 'kotlin',
     summary: 'Service d’accessibilité Android natif (AFREE, TikTok, Instagram, YouTube, Facebook)',
@@ -83,19 +83,19 @@ if (inAuthGroup) {
 }`,
   },
   {
-    path: 'configuration/backend/src/server.ts',
+    path: 'backend/src/server.ts',
     category: 'backend',
     language: 'ts',
-    summary: 'Serveur Node.js + Express + PostgreSQL/Supabase autonome dans configuration/backend',
-    content: `// Backend Node.js autonome dans configuration/backend/
+    summary: 'Serveur Node.js + Express + PostgreSQL/Supabase autonome dans backend',
+    content: `// Backend Node.js autonome dans backend/
 // Routes: POST /api/auth/login, POST /api/auth/register (USER uniquement),
 // GET/PATCH /api/admin/users protégés par requireAuth + requireAdmin.`,
   },
   {
-    path: 'configuration/backend/Dockerfile',
+    path: 'backend/Dockerfile',
     category: 'backend',
     language: 'dockerfile',
-    summary: 'Conteneurisation Docker autonome du dossier configuration/backend',
+    summary: 'Conteneurisation Docker autonome du dossier backend',
     content: `FROM node:22-alpine
 WORKDIR /app
 COPY package*.json ./
@@ -108,10 +108,10 @@ EXPOSE 3000
 CMD ["./start.sh"]`,
   },
   {
-    path: 'configuration/backend/start.sh',
+    path: 'backend/start.sh',
     category: 'backend',
     language: 'bash',
-    summary: 'Script de démarrage du backend Node.js dans configuration/backend',
+    summary: 'Script de démarrage du backend Node.js dans backend',
     content: `#!/usr/bin/env sh
 set -eu
 echo "[MISAINA Backend] Booting Express API on port \${PORT:-3000}..."
@@ -119,7 +119,7 @@ mkdir -p /app/.data
 exec npx tsx src/server.ts`,
   },
   {
-    path: 'configuration/backend/supabase/schema.sql',
+    path: 'backend/supabase/schema.sql',
     category: 'backend',
     language: 'sql',
     summary: 'Base PostgreSQL / Supabase bloquant l’auto-inscription ADMIN',

@@ -27,8 +27,8 @@
   "include": [
     "server.ts",
     "vite.config.ts",
-    "configuration/backend/web/**/*.ts",
-    "configuration/backend/web/**/*.tsx"
+    "backend/web/**/*.ts",
+    "backend/web/**/*.tsx"
   ],
-  "exclude": ["dist", "configuration/mobile", "configuration/backend/src"]
+  "exclude": ["dist", "mobile", "backend/src"]
 }

@@ -39,7 +39,7 @@ export function BlueprintExportView() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'misaina-auto-like-configuration.zip';
+      a.download = 'misaina-auto-like-source.zip';
       a.click();
       URL.revokeObjectURL(url);
     } finally {
@@ -55,7 +55,7 @@ export function BlueprintExportView() {
             APK &amp; Code
           </h1>
           <p className="text-xs text-slate-500 mt-0.5 font-mono">
-            configuration/mobile · configuration/backend
+            mobile · backend
           </p>
         </div>
 
@@ -67,7 +67,7 @@ export function BlueprintExportView() {
         >
           <FolderArchive className="w-4 h-4" />
           <span>
-            {downloadingZip ? 'Préparation...' : 'Télécharger configuration (.zip)'}
+            {downloadingZip ? 'Préparation...' : 'Télécharger le code source (.zip)'}
           </span>
         </button>
       </div>
@@ -81,7 +81,7 @@ export function BlueprintExportView() {
           <div>
             <h2 className="text-sm font-bold text-[#17253D]">Build APK</h2>
             <p className="text-xs text-slate-500 mt-0.5 font-mono">
-              configuration/mobile
+              mobile
             </p>
           </div>
         </div>

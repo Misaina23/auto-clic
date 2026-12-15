@@ -1,0 +1,6 @@
+{
+  "name": "AFREE Auto Like",
+  "description": "Application mobile et panneau de contrôle AFREE Auto Like avec gestion des comptes, calibration tactile, streaming média et export React Native Expo Android.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

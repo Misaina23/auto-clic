@@ -1,0 +1,154 @@
+{
+  "users": [
+    {
+      "id": "admin-b9ef04e0",
+      "email": "andrianisaina23@gmail.com",
+      "role": "ADMIN",
+      "status": "approved",
+      "emailVerified": true,
+      "createdAt": "2026-12-15T14:16:10.755Z",
+      "lastLoginAt": "2026-12-15T14:18:51.264Z",
+      "deviceLabel": "Console Admin",
+      "passwordHash": "770ee784078970fd48827f9da68e077f201925e019bddff29e87fc04430496aa1955a91c012b21e23ca6f0396f4b3b54c43cc546cecb20555ce3db0311dad743",
+      "passwordSalt": "09190f6e84f616bf0cbeb1a8f89e9743",
+      "verificationToken": null
+    },
+    {
+      "id": "usr-b3ab06f9",
+      "email": "saina23@gmail.com",
+      "role": "USER",
+      "status": "approved",
+      "emailVerified": true,
+      "createdAt": "2026-12-15T14:18:15.795Z",
+      "lastLoginAt": "2026-12-15T14:20:01.562Z",
+      "deviceLabel": "Android",
+      "passwordHash": "b7677fc68148c2e05687a79c2465babfaae11754d7cb7a81fecbc0e506f382352db8c414fc17c463e1e36c7642ad0830a84e33fd03458e1859196cc6ebac18a9",
+      "passwordSalt": "2a3f6bc1025545e1b266e1bd437b9fdb",
+      "verificationToken": null
+    }
+  ],
+  "configs": {
+    "admin-b9ef04e0": {
+      "packageName": "com.around.afree",
+      "likesLimit": 5000,
+      "shortsBeforeRefresh": 20,
+      "skipToVideosIfFirstLiked": true,
+      "alreadyLikedVideosBeforeReopen": 100,
+      "heartX": 676,
+      "heartY": 984,
+      "accessibilityEnabled": false
+    },
+    "usr-b3ab06f9": {
+      "packageName": "com.around.afree",
+      "likesLimit": 5000,
+      "shortsBeforeRefresh": 20,
+      "skipToVideosIfFirstLiked": true,
+      "alreadyLikedVideosBeforeReopen": 100,
+      "heartX": 676,
+      "heartY": 984,
+      "accessibilityEnabled": true
+    }
+  },
+  "likedMediaByUser": {},
+  "sessionLikesByUser": {},
+  "media": [],
+  "notifications": [
+    {
+      "id": "notif-edd410ed",
+      "userId": "usr-b3ab06f9",
+      "title": "Demande approuvée",
+      "body": "Votre compte MISAINA Auto Like a été validé par l’administrateur. Votre session est prête.",
+      "category": "approval",
+      "read": false,
+      "createdAt": "2026-12-15T14:18:57.275Z"
+    },
+    {
+      "id": "notif-8101d25d",
+      "userId": "usr-b3ab06f9",
+      "title": "Adresse e-mail vérifiée",
+      "body": "Votre demande est désormais en attente de validation par l’administrateur.",
+      "category": "approval",
+      "read": false,
+      "createdAt": "2026-12-15T14:18:22.810Z"
+    },
+    {
+      "id": "notif-5ff28107",
+      "userId": "admin-b9ef04e0",
+      "title": "Nouvelle demande de compte",
+      "body": "saina23@gmail.com a demandé un accès MISAINA Auto Like.",
+      "category": "approval",
+      "read": false,
+      "createdAt": "2026-12-15T14:18:15.795Z"
+    },
+    {
+      "id": "notif-77ea6291",
+      "userId": "usr-b3ab06f9",
+      "title": "Vérification e-mail requise",
+      "body": "Confirmez votre adresse saina23@gmail.com pour soumettre votre demande à l'administrateur.",
+      "category": "approval",
+      "read": false,
+      "createdAt": "2026-12-15T14:18:15.795Z"
+    },
+    {
+      "id": "notif-c44ad423",
+      "userId": "admin-b9ef04e0",
+      "title": "Compte Administrateur activé",
+      "body": "Votre compte administrateur principal a été créé avec accès complet à la gestion des utilisateurs et des médias.",
+      "category": "system",
+      "read": false,
+      "createdAt": "2026-12-15T14:16:10.755Z"
+    }
+  ],
+  "auditLogs": [
+    {
+      "id": "audit-8f5ccf26",
+      "actorEmail": "saina23@gmail.com",
+      "action": "Connexion réussie",
+      "createdAt": "2026-12-15T14:20:01.563Z"
+    },
+    {
+      "id": "audit-ff4763e4",
+      "actorEmail": "andrianisaina23@gmail.com",
+      "action": "Statut modifié vers approved",
+      "targetEmail": "saina23@gmail.com",
+      "createdAt": "2026-12-15T14:18:57.275Z"
+    },
+    {
+      "id": "audit-62b4fdb9",
+      "actorEmail": "andrianisaina23@gmail.com",
+      "action": "Connexion réussie",
+      "createdAt": "2026-12-15T14:18:51.264Z"
+    },
+    {
+      "id": "audit-e1ce9f05",
+      "actorEmail": "saina23@gmail.com",
+      "action": "Connexion réussie",
+      "createdAt": "2026-12-15T14:18:35.608Z"
+    },
+    {
+      "id": "audit-340a35e5",
+      "actorEmail": "saina23@gmail.com",
+      "action": "Adresse e-mail vérifiée",
+      "createdAt": "2026-12-15T14:18:22.810Z"
+    },
+    {
+      "id": "audit-c6bd8a7a",
+      "actorEmail": "saina23@gmail.com",
+      "action": "Demande de création de compte utilisateur",
+      "createdAt": "2026-12-15T14:18:15.795Z"
+    },
+    {
+      "id": "audit-d0035212",
+      "actorEmail": "andrianisaina23@gmail.com",
+      "action": "Initialisation du compte Administrateur",
+      "createdAt": "2026-12-15T14:16:10.755Z"
+    }
+  ],
+  "refreshTokens": [
+    {
+      "tokenHash": "8108b458baf94e704ea92a8e11a651c90d866fe0ca2728fb1345fd2ca38f2589",
+      "userId": "usr-b3ab06f9",
+      "expiresAt": 1797949201
+    }
+  ]
+}

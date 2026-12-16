@@ -20,6 +20,11 @@ const pool = process.env.DATABASE_URL
     })
   : null;
 
+function reportDatabaseFailure(res: Response, operation: string, error: unknown) {
+  console.error(`${operation} database request failed:`, error);
+  res.status(503).json({ error: 'Base de données temporairement indisponible.' });
+}
+
 function hashPassword(password: string, salt?: string) {
   const usedSalt = salt || crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync(password, usedSalt, 64).toString('hex');
@@ -352,11 +357,16 @@ if (fs.existsSync(publicDir)) {
 }
 
 app.get('/api/health', async (_req, res) => {
-  res.json({
-    status: 'ok',
-    service: 'misaina-auto-like-backend',
-    postgresConfigured: Boolean(pool),
-  });
+  if (!pool) {
+    res.status(503).json({ status: 'error', postgresConfigured: false });
+    return;
+  }
+  try {
+    await pool.query('SELECT 1');
+    res.json({ status: 'ok', service: 'misaina-auto-like-backend', postgresConfigured: true });
+  } catch (error) {
+    reportDatabaseFailure(res, 'Health check', error);
+  }
 });
 
 app.get('/api/auth/bootstrap-status', async (_req, res) => {
@@ -364,8 +374,12 @@ app.get('/api/auth/bootstrap-status', async (_req, res) => {
     res.json({ needsAdminSetup: false, postgresConfigured: false });
     return;
   }
-  const result = await pool.query("SELECT COUNT(*)::int AS count FROM public.users WHERE role = 'ADMIN'");
-  res.json({ needsAdminSetup: (result.rows[0]?.count ?? 0) === 0 });
+  try {
+    const result = await pool.query("SELECT COUNT(*)::int AS count FROM public.users WHERE role = 'ADMIN'");
+    res.json({ needsAdminSetup: (result.rows[0]?.count ?? 0) === 0 });
+  } catch (error) {
+    reportDatabaseFailure(res, 'Admin bootstrap status', error);
+  }
 });
 
 app.post('/api/auth/bootstrap-admin', async (req, res) => {
@@ -417,10 +431,16 @@ app.post('/api/auth/login', async (req, res) => {
   }
   const email = String(req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || '');
-  const result = await pool.query(
-    'SELECT id, email, password_hash, role, status, email_verified, verification_token FROM public.users WHERE email = $1 LIMIT 1',
-    [email]
-  );
+  let result;
+  try {
+    result = await pool.query(
+      'SELECT id, email, password_hash, role, status, email_verified, verification_token FROM public.users WHERE email = $1 LIMIT 1',
+      [email]
+    );
+  } catch (error) {
+    reportDatabaseFailure(res, 'Login', error);
+    return;
+  }
   const user = result.rows[0];
   if (!user || !verifyPassword(password, user.password_hash)) {
     res.status(401).json({ error: 'Adresse e-mail ou mot de passe incorrect.' });
@@ -457,11 +477,16 @@ app.post('/api/auth/login', async (req, res) => {
     604800
   );
   const tokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
-  await pool.query(
-    `INSERT INTO public.refresh_tokens (user_id, token_hash, expires_at)
-     VALUES ($1, $2, NOW() + INTERVAL '7 days')`,
-    [user.id, tokenHash]
-  );
+  try {
+    await pool.query(
+      `INSERT INTO public.refresh_tokens (user_id, token_hash, expires_at)
+       VALUES ($1, $2, NOW() + INTERVAL '7 days')`,
+      [user.id, tokenHash]
+    );
+  } catch (error) {
+    reportDatabaseFailure(res, 'Login token creation', error);
+    return;
+  }
   const redirectTo =
     user.role === 'ADMIN' && user.status === 'approved'
       ? 'admin'

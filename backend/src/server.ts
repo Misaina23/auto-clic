@@ -10,9 +10,27 @@ import { Pool } from 'pg';
 dotenv.config();
 
 const PORT = Number(process.env.PORT || 3000);
-const ACCESS_SECRET = process.env.JWT_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
-const REFRESH_SECRET =
-  process.env.JWT_REFRESH_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
+const EMAIL_VERIFICATION_ENABLED =
+  process.env.ENABLE_EMAIL_VERIFICATION === 'true' &&
+  process.env.DISABLE_EMAIL_VERIFICATION !== 'true';
+const ADMIN_BOOTSTRAP_KEY = process.env.ADMIN_BOOTSTRAP_KEY?.trim() || '';
+const ADMIN_BOOTSTRAP_ENABLED = ADMIN_BOOTSTRAP_KEY.length >= 32;
+const configuredAccessSecret = process.env.JWT_SECRET?.trim();
+const configuredRefreshSecret = process.env.JWT_REFRESH_SECRET?.trim();
+if (
+  process.env.NODE_ENV === 'production' &&
+  (!configuredAccessSecret ||
+    configuredAccessSecret.length < 32 ||
+    !configuredRefreshSecret ||
+    configuredRefreshSecret.length < 32 ||
+    configuredAccessSecret === configuredRefreshSecret)
+) {
+  throw new Error(
+    'Production requires distinct JWT_SECRET and JWT_REFRESH_SECRET values of at least 32 characters.'
+  );
+}
+const ACCESS_SECRET = configuredAccessSecret || crypto.randomBytes(32).toString('hex');
+const REFRESH_SECRET = configuredRefreshSecret || crypto.randomBytes(32).toString('hex');
 
 function buildConnectionString(url: string): string {
   if (!url) return url;
@@ -114,10 +132,10 @@ function verifyJwt(token: string, secret: string): Record<string, unknown> | nul
 }
 
 interface AuthedRequest extends Request {
-  auth?: { id: string; email: string; role: 'ADMIN' | 'USER' };
+  auth?: { id: string; email: string; role: 'ADMIN' | 'USER'; status: string };
 }
 
-function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
+async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
   const header = req.headers.authorization;
   if (!header?.startsWith('Bearer ')) {
     res.status(401).json({ error: 'Authentification requise.' });
@@ -128,10 +146,34 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
     res.status(401).json({ error: 'Jeton expiré ou invalide.' });
     return;
   }
+  if (!pool) {
+    res.status(503).json({ error: 'Base de données temporairement indisponible.' });
+    return;
+  }
+  let user;
+  try {
+    const result = await pool.query(
+      'SELECT id, email, role, status FROM public.users WHERE id = $1 LIMIT 1',
+      [String(payload.sub)]
+    );
+    user = result.rows[0];
+  } catch (error) {
+    reportDatabaseFailure(res, 'Authentication status check', error);
+    return;
+  }
+  if (!user) {
+    res.status(401).json({ error: 'Compte introuvable ou session révoquée.' });
+    return;
+  }
+  if (user.status === 'rejected' || user.status === 'suspended') {
+    res.status(403).json({ error: 'Accès refusé ou suspendu par l’administrateur.' });
+    return;
+  }
   req.auth = {
-    id: String(payload.sub),
-    email: String(payload.email),
-    role: payload.role === 'ADMIN' ? 'ADMIN' : 'USER',
+    id: user.id,
+    email: user.email,
+    role: user.role === 'ADMIN' ? 'ADMIN' : 'USER',
+    status: user.status,
   };
   next();
 }
@@ -149,11 +191,7 @@ async function requireApproved(req: AuthedRequest, res: Response, next: NextFunc
     res.status(401).json({ error: 'Authentification requise.' });
     return;
   }
-  const result = await pool.query('SELECT status FROM public.users WHERE id = $1 LIMIT 1', [
-    req.auth.id,
-  ]);
-  const status = result.rows[0]?.status;
-  if (status !== 'approved') {
+  if (req.auth.status !== 'approved') {
     res.status(403).json({ error: 'Compte non approuvé ou suspendu.' });
     return;
   }
@@ -162,6 +200,13 @@ async function requireApproved(req: AuthedRequest, res: Response, next: NextFunc
 
 function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 180;
+}
+
+function isValidAdminBootstrapKey(candidate: unknown): boolean {
+  if (!ADMIN_BOOTSTRAP_ENABLED || typeof candidate !== 'string') return false;
+  const provided = Buffer.from(candidate);
+  const expected = Buffer.from(ADMIN_BOOTSTRAP_KEY);
+  return provided.length === expected.length && crypto.timingSafeEqual(provided, expected);
 }
 
 function isSafeHttpUrl(rawUrl: string): boolean {
@@ -174,28 +219,17 @@ function isSafeHttpUrl(rawUrl: string): boolean {
   }
 }
 
-function resolvePublicAppUrl(req: Request): string {
+function resolvePublicAppUrl(): string | null {
   const candidates = [process.env.APP_URL?.trim(), process.env.RENDER_EXTERNAL_URL?.trim()];
   for (const candidate of candidates) {
     if (candidate && candidate !== 'MY_APP_URL' && isSafeHttpUrl(candidate)) {
-      return candidate.replace(/\/+$/, '');
+      const parsed = new URL(candidate);
+      if (parsed.username || parsed.password) continue;
+      if (process.env.NODE_ENV === 'production' && parsed.protocol !== 'https:') continue;
+      return `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
     }
   }
-  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https')
-    .split(',')[0]
-    .trim();
-  const host = String(req.headers['x-forwarded-host'] || req.get('host') || `localhost:${PORT}`)
-    .split(',')[0]
-    .trim();
-  return `${proto}://${host}`;
-}
-
-function hasEmailProviderConfigured(): boolean {
-  return Boolean(
-    process.env.RESEND_API_KEY?.trim() ||
-      process.env.BREVO_API_KEY?.trim() ||
-      (process.env.SMTP_HOST?.trim() && process.env.SMTP_USER?.trim() && process.env.SMTP_PASS?.trim())
-  );
+  return process.env.NODE_ENV === 'production' ? null : `http://localhost:${PORT}`;
 }
 
 async function sendVerificationEmail(
@@ -402,12 +436,19 @@ app.get('/api/health', async (_req, res) => {
 
 app.get('/api/auth/bootstrap-status', async (_req, res) => {
   if (!pool) {
-    res.json({ needsAdminSetup: false, postgresConfigured: false });
+    res.json({
+      needsAdminSetup: false,
+      bootstrapEnabled: ADMIN_BOOTSTRAP_ENABLED,
+      postgresConfigured: false,
+    });
     return;
   }
   try {
     const result = await pool.query("SELECT COUNT(*)::int AS count FROM public.users WHERE role = 'ADMIN'");
-    res.json({ needsAdminSetup: (result.rows[0]?.count ?? 0) === 0 });
+    res.json({
+      needsAdminSetup: (result.rows[0]?.count ?? 0) === 0,
+      bootstrapEnabled: ADMIN_BOOTSTRAP_ENABLED,
+    });
   } catch (error) {
     reportDatabaseFailure(res, 'Admin bootstrap status', error);
   }
@@ -418,34 +459,89 @@ app.post('/api/auth/bootstrap-admin', async (req, res) => {
     res.status(503).json({ error: 'DATABASE_URL non configuré.' });
     return;
   }
-  const existing = await pool.query("SELECT id FROM public.users WHERE role = 'ADMIN' LIMIT 1");
-  if (existing.rows.length > 0) {
-    res.status(403).json({ error: 'Le compte administrateur existe déjà.' });
+  if (!ADMIN_BOOTSTRAP_ENABLED) {
+    res.status(503).json({
+      error: 'Configurez ADMIN_BOOTSTRAP_KEY (32 caractères minimum) pour initialiser l’administrateur.',
+    });
+    return;
+  }
+  if (!isValidAdminBootstrapKey(req.body?.bootstrapKey)) {
+    res.status(403).json({ error: 'Clé d’initialisation administrateur invalide.' });
     return;
   }
   const email = String(req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || '');
-  if (!email || password.length < 8) {
+  if (!isValidEmail(email) || password.length < 8) {
     res.status(400).json({ error: 'E-mail valide et mot de passe (8+ caractères) requis.' });
     return;
   }
-  const passwordHash = hashPassword(password);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query("SET LOCAL afree.allow_admin_seed = 'true'");
-    const inserted = await client.query(
-      `INSERT INTO public.users (email, password_hash, role, status, email_verified)
-       VALUES ($1, $2, 'ADMIN', 'approved', TRUE)
-       RETURNING id, email, role, status, email_verified`,
-      [email, passwordHash]
+    await client.query(
+      "SELECT pg_advisory_xact_lock(hashtext('afree'), hashtext('admin-bootstrap'))"
     );
-    const admin = inserted.rows[0];
-    await client.query('INSERT INTO public.automation_configs (user_id) VALUES ($1)', [admin.id]);
-    await client.query('COMMIT');
+    const existing = await client.query("SELECT id FROM public.users WHERE role = 'ADMIN' LIMIT 1");
+    if (existing.rows.length > 0) {
+      await client.query('ROLLBACK');
+      res.status(403).json({ error: 'Le compte administrateur existe déjà.' });
+      return;
+    }
+    const existingUser = await client.query(
+      'SELECT id, email, password_hash FROM public.users WHERE email = $1 LIMIT 1',
+      [email]
+    );
+    let admin;
+    if (existingUser.rows.length > 0) {
+      const user = existingUser.rows[0];
+      if (!verifyPassword(password, user.password_hash)) {
+        await client.query('ROLLBACK');
+        res.status(401).json({ error: 'Adresse e-mail ou mot de passe incorrect.' });
+        return;
+      }
+      const promoted = await client.query(
+        `UPDATE public.users
+         SET role = 'ADMIN', status = 'approved', email_verified = TRUE, verification_token = NULL
+         WHERE id = $1
+         RETURNING id, email, role, status, email_verified`,
+        [user.id]
+      );
+      admin = promoted.rows[0];
+    } else {
+      await client.query("SET LOCAL afree.allow_admin_seed = 'true'");
+      const inserted = await client.query(
+        `INSERT INTO public.users (email, password_hash, role, status, email_verified)
+         VALUES ($1, $2, 'ADMIN', 'approved', TRUE)
+         RETURNING id, email, role, status, email_verified`,
+        [email, hashPassword(password)]
+      );
+      admin = inserted.rows[0];
+    }
+    await client.query(
+      'INSERT INTO public.automation_configs (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING',
+      [admin.id]
+    );
     const accessToken = signJwt({ sub: admin.id, email: admin.email, role: 'ADMIN', type: 'access' }, ACCESS_SECRET, 900);
     const refreshToken = signJwt({ sub: admin.id, email: admin.email, role: 'ADMIN', type: 'refresh', jti: crypto.randomUUID() }, REFRESH_SECRET, 604800);
-    res.status(201).json({ accessToken, refreshToken, redirectTo: 'admin', user: admin });
+    const tokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
+    await client.query(
+      `INSERT INTO public.refresh_tokens (user_id, token_hash, expires_at)
+       VALUES ($1, $2, NOW() + INTERVAL '7 days')`,
+      [admin.id, tokenHash]
+    );
+    await client.query('COMMIT');
+    res.status(201).json({
+      accessToken,
+      refreshToken,
+      redirectTo: 'admin',
+      user: {
+        id: admin.id,
+        email: admin.email,
+        role: admin.role,
+        status: admin.status,
+        emailVerified: admin.email_verified,
+      },
+    });
   } catch (err) {
     await client.query('ROLLBACK');
     res.status(500).json({ error: 'Erreur lors de la création administrateur.' });
@@ -477,24 +573,32 @@ app.post('/api/auth/login', async (req, res) => {
     res.status(401).json({ error: 'Adresse e-mail ou mot de passe incorrect.' });
     return;
   }
-  if (!user.email_verified) {
-    const allowSkipEmailVerification = process.env.DISABLE_EMAIL_VERIFICATION === 'true';
-    if (!allowSkipEmailVerification) {
-      const allowPreviewVerification =
-        !hasEmailProviderConfigured() && process.env.NODE_ENV !== 'production';
-      const verificationUrl =
-        allowPreviewVerification && user.verification_token
-          ? `${resolvePublicAppUrl(req)}/verify-email?token=${user.verification_token}`
-          : undefined;
-      res.status(403).json({
-        error: 'Veuillez d\'abord vérifier votre adresse e-mail avant de vous connecter.',
-        code: 'EMAIL_NOT_VERIFIED',
-        ...(allowPreviewVerification && user.verification_token
-          ? { verificationUrl, previewVerificationToken: user.verification_token }
-          : {}),
-      });
+  if (
+    !EMAIL_VERIFICATION_ENABLED &&
+    (!user.email_verified || user.status === 'pending_verification')
+  ) {
+    try {
+      await pool.query(
+        `UPDATE public.users
+         SET email_verified = TRUE,
+             verification_token = NULL,
+             status = CASE WHEN status = 'pending_verification' THEN 'pending_approval' ELSE status END
+         WHERE id = $1`,
+        [user.id]
+      );
+      user.email_verified = true;
+      if (user.status === 'pending_verification') user.status = 'pending_approval';
+    } catch (error) {
+      reportDatabaseFailure(res, 'Email verification bypass', error);
       return;
     }
+  }
+  if (EMAIL_VERIFICATION_ENABLED && !user.email_verified) {
+    res.status(403).json({
+      error: 'Veuillez d\'abord vérifier votre adresse e-mail avant de vous connecter.',
+      code: 'EMAIL_NOT_VERIFIED',
+    });
+    return;
   }
   if (user.status === 'rejected' || user.status === 'suspended') {
     res.status(403).json({ error: 'Accès refusé ou suspendu par l’administrateur.' });
@@ -592,8 +696,13 @@ app.post('/api/auth/register', async (req, res) => {
   }
   const email = String(req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || '');
-  if (!email || password.length < 8) {
+  if (!isValidEmail(email) || password.length < 8) {
     res.status(400).json({ error: 'E-mail valide et mot de passe (8+ caractères) requis.' });
+    return;
+  }
+  const publicAppUrl = EMAIL_VERIFICATION_ENABLED ? resolvePublicAppUrl() : null;
+  if (EMAIL_VERIFICATION_ENABLED && !publicAppUrl) {
+    res.status(503).json({ error: 'APP_URL ou RENDER_EXTERNAL_URL HTTPS doit être configuré.' });
     return;
   }
   const existing = await pool.query('SELECT id FROM public.users WHERE email = $1 LIMIT 1', [email]);
@@ -602,7 +711,7 @@ app.post('/api/auth/register', async (req, res) => {
     return;
   }
   const passwordHash = hashPassword(password);
-  const skipEmailVerification = process.env.DISABLE_EMAIL_VERIFICATION === 'true';
+  const skipEmailVerification = !EMAIL_VERIFICATION_ENABLED;
   const verificationToken = skipEmailVerification ? null : crypto.randomBytes(16).toString('hex');
   const initialStatus = skipEmailVerification ? 'pending_approval' : 'pending_verification';
   const initialEmailVerified = skipEmailVerification;
@@ -615,18 +724,19 @@ app.post('/api/auth/register', async (req, res) => {
   await pool.query('INSERT INTO public.automation_configs (user_id) VALUES ($1)', [inserted.rows[0].id]);
 
   if (!skipEmailVerification) {
-    const verificationUrl = `${resolvePublicAppUrl(req)}/verify-email?token=${verificationToken}`;
+    if (!publicAppUrl) {
+      res.status(503).json({ error: 'APP_URL ou RENDER_EXTERNAL_URL HTTPS doit être configuré.' });
+      return;
+    }
+    const verificationUrl = `${publicAppUrl}/verify-email?token=${verificationToken}`;
     const delivery = await sendVerificationEmail(email, verificationUrl);
-    const allowPreviewVerification =
-      !delivery.sent && process.env.NODE_ENV !== 'production';
     res.status(201).json({
-      message: `Compte créé. Ouvrez le lien de vérification envoyé à ${email}, puis connectez-vous pour envoyer votre demande d'approbation.`,
+      message: delivery.sent
+        ? `Compte créé. Vérifiez le lien envoyé à ${email}, puis attendez l'approbation de l'administrateur.`
+        : 'Compte créé, mais l’e-mail de vérification n’a pas pu être envoyé. Contactez l’administrateur.',
       email,
       emailSent: delivery.sent,
       emailProvider: delivery.provider,
-      ...(allowPreviewVerification
-        ? { verificationUrl, previewVerificationToken: verificationToken }
-        : {}),
     });
   } else {
     res.status(201).json({
@@ -668,8 +778,17 @@ app.post('/api/auth/verify-email', async (req, res) => {
 });
 
 app.post('/api/auth/resend-verification', async (req, res) => {
+  if (!EMAIL_VERIFICATION_ENABLED) {
+    res.status(410).json({ error: 'La vérification par e-mail est désactivée.' });
+    return;
+  }
   if (!pool) {
     res.status(503).json({ error: 'DATABASE_URL non configuré.' });
+    return;
+  }
+  const publicAppUrl = resolvePublicAppUrl();
+  if (!publicAppUrl) {
+    res.status(503).json({ error: 'APP_URL ou RENDER_EXTERNAL_URL HTTPS doit être configuré.' });
     return;
   }
   const email = String(req.body?.email || '').trim().toLowerCase();
@@ -679,21 +798,21 @@ app.post('/api/auth/resend-verification', async (req, res) => {
   );
   const user = found.rows[0];
   if (!user || user.email_verified) {
-    res.json({ ok: true, message: 'Si ce compte attend une vérification, un lien a été envoyé.' });
+    res.json({ ok: true, message: 'Si ce compte peut être vérifié, un lien sera envoyé.' });
     return;
   }
   const token = user.verification_token || crypto.randomBytes(16).toString('hex');
   if (!user.verification_token) {
     await pool.query('UPDATE public.users SET verification_token = $1 WHERE id = $2', [token, user.id]);
   }
-  const verificationUrl = `${resolvePublicAppUrl(req)}/verify-email?token=${token}`;
+  const verificationUrl = `${publicAppUrl}/verify-email?token=${token}`;
   const delivery = await sendVerificationEmail(user.email, verificationUrl);
-  const allowPreviewVerification =
-    !delivery.sent && process.env.NODE_ENV !== 'production';
+  if (!delivery.sent) {
+    console.error('Verification email delivery failed for a resend request.');
+  }
   res.json({
     ok: true,
-    emailSent: delivery.sent,
-    ...(allowPreviewVerification ? { verificationUrl } : {}),
+    message: 'Si ce compte peut être vérifié, un lien sera envoyé.',
   });
 });
 

@@ -47,8 +47,7 @@ export default function RegisterRequestScreen() {
           Demander un compte
         </Text>
         <Text className="text-xs text-slate-500 text-center mb-5">
-          Créez un compte avec votre e-mail. Vérifiez le lien reçu, puis attendez l&apos;approbation
-          de l&apos;administrateur.
+          Créez un compte, puis attendez l&apos;approbation de l&apos;administrateur.
         </Text>
 
         {error ? <Text className="text-xs text-red-600 mb-3">{error}</Text> : null}

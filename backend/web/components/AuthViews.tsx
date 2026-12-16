@@ -20,6 +20,8 @@ export function AuthViews({
   onLogout,
 }: AuthViewsProps) {
   const [needsAdminSetup, setNeedsAdminSetup] = useState(false);
+  const [bootstrapEnabled, setBootstrapEnabled] = useState(false);
+  const [bootstrapKey, setBootstrapKey] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
 
@@ -37,9 +39,12 @@ export function AuthViews({
 
   useEffect(() => {
     let active = true;
-    apiRequest<{ needsAdminSetup: boolean }>('/api/auth/bootstrap-status')
+    apiRequest<{ needsAdminSetup: boolean; bootstrapEnabled: boolean }>('/api/auth/bootstrap-status')
       .then((res) => {
-        if (active) setNeedsAdminSetup(res.needsAdminSetup);
+        if (active) {
+          setNeedsAdminSetup(res.needsAdminSetup);
+          setBootstrapEnabled(res.bootstrapEnabled);
+        }
       })
       .catch(() => {});
     return () => {
@@ -62,9 +67,11 @@ export function AuthViews({
     try {
       const session = await apiRequest<AuthSession>('/api/auth/bootstrap-admin', {
         method: 'POST',
-        body: JSON.stringify({ email: adminEmail, password: adminPassword }),
+        body: JSON.stringify({ bootstrapKey, email: adminEmail, password: adminPassword }),
       });
       setNeedsAdminSetup(false);
+      setBootstrapKey('');
+      setAdminPassword('');
       setMemorySession(session);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur.');
@@ -227,12 +234,28 @@ export function AuthViews({
           </h1>
         </div>
 
-        {needsAdminSetup && (
+        {needsAdminSetup && !bootstrapEnabled && (
+          <div className="bg-amber-50 text-amber-900 rounded-2xl border border-amber-200 p-4 text-xs">
+            Configurez la variable secrète ADMIN_BOOTSTRAP_KEY (32 caractères minimum) sur le
+            serveur pour activer la création initiale du super-administrateur.
+          </div>
+        )}
+
+        {needsAdminSetup && bootstrapEnabled && (
           <form
             onSubmit={handleBootstrapAdmin}
             className="bg-[#17253D] text-white rounded-3xl p-5 shadow-sm space-y-3"
           >
             <p className="text-sm font-bold">Compte Administrateur</p>
+            <input
+              type="password"
+              required
+              minLength={32}
+              value={bootstrapKey}
+              onChange={(e) => setBootstrapKey(e.target.value)}
+              placeholder="Clé d’initialisation"
+              className="w-full min-h-[44px] rounded-xl bg-white/10 border border-white/15 px-3.5 text-sm text-white placeholder:text-slate-300 focus:outline-none focus:ring-2 focus:ring-[#F25C2A]"
+            />
             <input
               type="email"
               required

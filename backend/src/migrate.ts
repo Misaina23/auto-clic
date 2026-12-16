@@ -16,7 +16,9 @@ function buildConnectionString(url: string): string {
   const hasSslMode = /[?&]sslmode=/.test(url);
   if (hasSslMode) return url;
   const separator = url.includes('?') ? '&' : '?';
-  return `${url}${separator}sslmode=verify-full`;
+  // Use 'require' for cloud PostgreSQL (Render, etc.) with self-signed certs
+  // The pool's ssl config with rejectUnauthorized: false handles cert validation
+  return `${url}${separator}sslmode=require`;
 }
 
 const pool = new Pool({

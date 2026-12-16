@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import express, { NextFunction, Request, Response } from 'express';
 import nodemailer from 'nodemailer';
@@ -13,12 +14,40 @@ const ACCESS_SECRET = process.env.JWT_SECRET?.trim() || crypto.randomBytes(32).t
 const REFRESH_SECRET =
   process.env.JWT_REFRESH_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
 
+function buildConnectionString(url: string): string {
+  if (!url) return url;
+  const hasSslMode = /[?&]sslmode=/.test(url);
+  if (hasSslMode) return url;
+  const separator = url.includes('?') ? '&' : '?';
+  return `${url}${separator}sslmode=verify-full`;
+}
+
 const pool = process.env.DATABASE_URL
   ? new Pool({
-      connectionString: process.env.DATABASE_URL,
+      connectionString: buildConnectionString(process.env.DATABASE_URL),
       ssl: process.env.PGSSL === 'false' ? false : { rejectUnauthorized: false },
     })
   : null;
+
+async function runMigrations(): Promise<void> {
+  if (!pool) return;
+  try {
+    await pool.query('SELECT 1 FROM public.users LIMIT 0');
+    return;
+  } catch {
+    // Table doesn't exist, run migration
+  }
+  try {
+    const __filename = fileURLToPath(import.meta.url);
+    const __dirname = path.dirname(__filename);
+    const schemaPath = path.resolve(__dirname, '../supabase/schema.sql');
+    const schema = fs.readFileSync(schemaPath, 'utf8');
+    await pool.query(schema);
+    console.log('Database schema applied automatically on startup.');
+  } catch (error) {
+    console.error('Automatic migration failed:', error);
+  }
+}
 
 function reportDatabaseFailure(res: Response, operation: string, error: unknown) {
   console.error(`${operation} database request failed:`, error);
@@ -1039,6 +1068,8 @@ app.delete('/api/admin/media/:id', requireAuth, requireAdmin, async (req, res) =
 app.get('/api/admin/audit', requireAuth, requireAdmin, async (_req, res) => {
   res.json({ logs: [] });
 });
+
+await runMigrations();
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`MISAINA Auto Like Backend listening on http://0.0.0.0:${PORT}`);

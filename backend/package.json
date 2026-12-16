@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
-    "build": "tsc --noEmit"
+    "build": "tsc --noEmit",
+    "db:migrate": "tsx src/migrate.ts"
   },
   "dependencies": {
     "dotenv": "^17.2.3",

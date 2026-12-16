@@ -4,14 +4,37 @@
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
-CREATE TYPE user_role AS ENUM ('ADMIN', 'USER');
-CREATE TYPE account_status AS ENUM (
-  'pending_verification',
-  'pending_approval',
-  'approved',
-  'rejected',
-  'suspended'
-);
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_type t
+    JOIN pg_namespace n ON n.oid = t.typnamespace
+    WHERE n.nspname = 'public' AND t.typname = 'user_role'
+  ) THEN
+    CREATE TYPE public.user_role AS ENUM ('ADMIN', 'USER');
+  END IF;
+END
+$$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_type t
+    JOIN pg_namespace n ON n.oid = t.typnamespace
+    WHERE n.nspname = 'public' AND t.typname = 'account_status'
+  ) THEN
+    CREATE TYPE public.account_status AS ENUM (
+      'pending_verification',
+      'pending_approval',
+      'approved',
+      'rejected',
+      'suspended'
+    );
+  END IF;
+END
+$$;
 
 CREATE TABLE IF NOT EXISTS public.users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

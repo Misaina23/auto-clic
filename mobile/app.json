@@ -27,7 +27,8 @@
           "color": "#F25C2A"
         }
       ],
-      "./plugins/withMisainaAndroidAutomation.js"
+      "./plugins/withMisainaAndroidAutomation.js",
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true

@@ -478,20 +478,23 @@ app.post('/api/auth/login', async (req, res) => {
     return;
   }
   if (!user.email_verified) {
-    const allowPreviewVerification =
-      !hasEmailProviderConfigured() && process.env.NODE_ENV !== 'production';
-    const verificationUrl =
-      allowPreviewVerification && user.verification_token
-        ? `${resolvePublicAppUrl(req)}/verify-email?token=${user.verification_token}`
-        : undefined;
-    res.status(403).json({
-      error: 'Veuillez d’abord vérifier votre adresse e-mail avant de vous connecter.',
-      code: 'EMAIL_NOT_VERIFIED',
-      ...(allowPreviewVerification && user.verification_token
-        ? { verificationUrl, previewVerificationToken: user.verification_token }
-        : {}),
-    });
-    return;
+    const allowSkipEmailVerification = process.env.DISABLE_EMAIL_VERIFICATION === 'true';
+    if (!allowSkipEmailVerification) {
+      const allowPreviewVerification =
+        !hasEmailProviderConfigured() && process.env.NODE_ENV !== 'production';
+      const verificationUrl =
+        allowPreviewVerification && user.verification_token
+          ? `${resolvePublicAppUrl(req)}/verify-email?token=${user.verification_token}`
+          : undefined;
+      res.status(403).json({
+        error: 'Veuillez d\'abord vérifier votre adresse e-mail avant de vous connecter.',
+        code: 'EMAIL_NOT_VERIFIED',
+        ...(allowPreviewVerification && user.verification_token
+          ? { verificationUrl, previewVerificationToken: user.verification_token }
+          : {}),
+      });
+      return;
+    }
   }
   if (user.status === 'rejected' || user.status === 'suspended') {
     res.status(403).json({ error: 'Accès refusé ou suspendu par l’administrateur.' });
@@ -599,29 +602,40 @@ app.post('/api/auth/register', async (req, res) => {
     return;
   }
   const passwordHash = hashPassword(password);
-  const verificationToken = crypto.randomBytes(16).toString('hex');
+  const skipEmailVerification = process.env.DISABLE_EMAIL_VERIFICATION === 'true';
+  const verificationToken = skipEmailVerification ? null : crypto.randomBytes(16).toString('hex');
+  const initialStatus = skipEmailVerification ? 'pending_approval' : 'pending_verification';
+  const initialEmailVerified = skipEmailVerification;
   const inserted = await pool.query(
     `INSERT INTO public.users (email, password_hash, role, status, email_verified, verification_token)
-     VALUES ($1, $2, 'USER', 'pending_verification', FALSE, $3)
+     VALUES ($1, $2, 'USER', $3, $4, $5)
      RETURNING id`,
-    [email, passwordHash, verificationToken]
+    [email, passwordHash, initialStatus, initialEmailVerified, verificationToken]
   );
   await pool.query('INSERT INTO public.automation_configs (user_id) VALUES ($1)', [inserted.rows[0].id]);
 
-  const verificationUrl = `${resolvePublicAppUrl(req)}/verify-email?token=${verificationToken}`;
-  const delivery = await sendVerificationEmail(email, verificationUrl);
-  const allowPreviewVerification =
-    !delivery.sent && process.env.NODE_ENV !== 'production';
-
-  res.status(201).json({
-    message: `Compte créé. Ouvrez le lien de vérification envoyé à ${email}, puis connectez-vous pour envoyer votre demande d'approbation.`,
-    email,
-    emailSent: delivery.sent,
-    emailProvider: delivery.provider,
-    ...(allowPreviewVerification
-      ? { verificationUrl, previewVerificationToken: verificationToken }
-      : {}),
-  });
+  if (!skipEmailVerification) {
+    const verificationUrl = `${resolvePublicAppUrl(req)}/verify-email?token=${verificationToken}`;
+    const delivery = await sendVerificationEmail(email, verificationUrl);
+    const allowPreviewVerification =
+      !delivery.sent && process.env.NODE_ENV !== 'production';
+    res.status(201).json({
+      message: `Compte créé. Ouvrez le lien de vérification envoyé à ${email}, puis connectez-vous pour envoyer votre demande d'approbation.`,
+      email,
+      emailSent: delivery.sent,
+      emailProvider: delivery.provider,
+      ...(allowPreviewVerification
+        ? { verificationUrl, previewVerificationToken: verificationToken }
+        : {}),
+    });
+  } else {
+    res.status(201).json({
+      message: 'Compte créé. Vous pouvez vous connecter immédiatement (vérification email désactivée).',
+      email,
+      emailSent: false,
+      emailProvider: 'none',
+    });
+  }
 });
 
 app.post('/api/auth/verify-email', async (req, res) => {

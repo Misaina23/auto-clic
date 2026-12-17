@@ -554,6 +554,7 @@ app.post('/api/auth/bootstrap-admin', async (req, res) => {
   }
 });
 
+/*
 // Single login endpoint: automatically redirects ADMIN vs approved USER vs pending USER
 app.post('/api/auth/login', async (req, res) => {
   if (!pool) {
@@ -648,6 +649,7 @@ app.post('/api/auth/login', async (req, res) => {
     },
   });
 });
+*/
 
 app.post('/api/auth/refresh', async (req, res) => {
   if (!pool) {

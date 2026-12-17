@@ -11,8 +11,7 @@ dotenv.config();
 
 const PORT = Number(process.env.PORT || 3000);
 const EMAIL_VERIFICATION_ENABLED =
-  process.env.ENABLE_EMAIL_VERIFICATION === 'true' &&
-  process.env.DISABLE_EMAIL_VERIFICATION !== 'true';
+  process.env.ENABLE_EMAIL_VERIFICATION === 'true';
 const ADMIN_BOOTSTRAP_KEY = process.env.ADMIN_BOOTSTRAP_KEY?.trim() || '';
 const ADMIN_BOOTSTRAP_ENABLED = ADMIN_BOOTSTRAP_KEY.length >= 32;
 const configuredAccessSecret = process.env.JWT_SECRET?.trim();
@@ -179,10 +178,6 @@ async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction
 }
 
 function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
-  if (process.env.DISABLE_ADMIN_AUTH === 'true') {
-    next();
-    return;
-  }
   if (!req.auth || req.auth.role !== 'ADMIN') {
     res.status(403).json({ error: 'Accès strictement réservé à l’administrateur.' });
     return;
@@ -554,7 +549,6 @@ app.post('/api/auth/bootstrap-admin', async (req, res) => {
   }
 });
 
-/*
 // Single login endpoint: automatically redirects ADMIN vs approved USER vs pending USER
 app.post('/api/auth/login', async (req, res) => {
   if (!pool) {
@@ -649,7 +643,6 @@ app.post('/api/auth/login', async (req, res) => {
     },
   });
 });
-*/
 
 app.post('/api/auth/refresh', async (req, res) => {
   if (!pool) {
